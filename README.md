@@ -2,6 +2,19 @@
 
 Full-stack school admin app: admissions, attendance, grades, per-role dashboards.
 
+**Live:** https://school-management-system-hackathon17billioncedis-projects.vercel.app
+
+## Demo accounts
+
+| Role | Email | Password |
+|---|---|---|
+| ADMIN | admin@school.local | schooladmin123 |
+| TEACHER | grace.hopper@school.local | gracehopper123 |
+| TEACHER | alan.turing@school.local | alanturing123 |
+| STUDENT | ada@school.local | adalovelace123 |
+| STUDENT | marie@school.local | mariecurie123 |
+| STUDENT | charles@school.local | charlsdarwin123 |
+
 ## Stack
 
 - **Next.js 14** — App Router, Server Actions, Server Components

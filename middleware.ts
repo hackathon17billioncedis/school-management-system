@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import NextAuth from "next-auth";
+import { authConfig } from "@/lib/auth.config";
+
+const { auth } = NextAuth(authConfig);
 
 const PUBLIC_PATHS = ["/auth/login", "/auth/register"];
 
@@ -9,6 +12,7 @@ export async function middleware(req: NextRequest) {
 
   // NextAuth's own endpoints must never be intercepted by role routing.
   if (pathname.startsWith("/api/auth")) return NextResponse.next();
+
   const segments = pathname.split("/").filter(Boolean);
   const rolePath = segments[0];
   const isRolePath = ["admin", "teacher", "student"].includes(rolePath);
