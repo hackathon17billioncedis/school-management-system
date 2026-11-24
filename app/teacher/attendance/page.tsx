@@ -23,7 +23,6 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 export const dynamic = "force-dynamic";
-"use client";
 
 const STATUSES = ["PRESENT", "ABSENT", "LATE", "EXCUSED"] as const;
 const STATUS_LABEL: Record<string, string> = {
