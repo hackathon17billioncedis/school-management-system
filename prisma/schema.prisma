@@ -1,0 +1,118 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  TEACHER
+  STUDENT
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  EXCUSED
+}
+
+model User {
+  id           String           @id @default(cuid())
+  email        String           @unique
+  passwordHash String
+  role         Role             @default(STUDENT)
+  createdAt    DateTime         @default(now())
+
+  student      Student?
+  teacher      Teacher?
+
+  @@index([email])
+}
+
+model Student {
+  id             String         @id @default(cuid())
+  userId         String         @unique
+  firstName      String
+  lastName       String
+  dateOfBirth    DateTime
+  enrollmentDate DateTime       @default(now())
+  classId        String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  class Class? @relation(fields: [classId], references: [id])
+  attendance Attendance[]
+  grades Grade[]
+
+  @@index([userId])
+}
+
+model Teacher {
+  id         String     @id @default(cuid())
+  userId     String     @unique
+  firstName  String
+  lastName   String
+  department String
+  classId    String?
+
+  user     User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  class    Class?     @relation(fields: [classId], references: [id])
+  subjects Subject[]
+
+  @@index([userId])
+}
+
+model Class {
+  id         String    @id @default(cuid())
+  name       String    @unique
+  gradeLevel Int
+
+  students   Student[]
+  teachers   Teacher[]
+  subjects   Subject[]
+}
+
+model Subject {
+  id         String   @id @default(cuid())
+  name       String
+  classId    String
+  teacherId  String?
+
+  class      Class    @relation(fields: [classId], references: [id])
+  teacher    Teacher? @relation(fields: [teacherId], references: [id])
+  grades     Grade[]
+
+  @@index([classId])
+  @@index([teacherId])
+  @@unique([classId, name])
+}
+
+model Attendance {
+  id        String            @id @default(cuid())
+  date      DateTime
+  status    AttendanceStatus
+  studentId String
+
+  student   Student           @relation(fields: [studentId], references: [id])
+
+  @@index([studentId, date])
+  @@index([date])
+}
+
+model Grade {
+  id        String   @id @default(cuid())
+  subjectId String
+  studentId String
+  score     Int
+  maxScore  Int      @default(100)
+  term      String
+
+  subject   Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([subjectId, studentId, term])
+  @@index([subjectId, studentId])
+}
