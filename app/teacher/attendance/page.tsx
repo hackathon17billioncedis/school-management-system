@@ -1,3 +1,5 @@
+"use client";
+
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { saveAttendance } from "@/lib/actions";
@@ -21,6 +23,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 export const dynamic = "force-dynamic";
+"use client";
 
 const STATUSES = ["PRESENT", "ABSENT", "LATE", "EXCUSED"] as const;
 const STATUS_LABEL: Record<string, string> = {
