@@ -2,94 +2,105 @@ import { db } from "@/lib/db";
 import { AddStudentDialog } from "@/components/admin/add-student-dialog";
 import { StudentActions } from "@/components/admin/student-actions";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState, PageHeader } from "@/components/shell/page-header";
+import { formatDate, initials } from "@/lib/utils";
 import { Search } from "lucide-react";
 
-export async function generateMetadata({
-  searchParams,
-}: {
-  searchParams: Promise<{ q?: string }>;
-}) {
-  const { q } = await searchParams;
-  return { title: q ? `Students — ${q}` : "Students" };
-}
+export const metadata = { title: "Students" };
 
-export default async function StudentsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ q?: string }>;
-}) {
-  const { q } = await searchParams;
-  const students = await db.student.findMany({
-    where: q
-      ? {
-          OR: [
-            { firstName: { contains: q } },
-            { lastName: { contains: q } },
-            { user: { email: { contains: q } } },
-          ],
-        }
-      : undefined,
-    include: { user: true, class: true },
-    orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
-  });
-  const classes = await db.class.findMany({ orderBy: { name: "asc" } });
+export default async function StudentsPage({ searchParams }: { searchParams: { q?: string } }) {
+  const q = searchParams.q?.trim() || "";
+  const [students, classes] = await Promise.all([
+    db.student.findMany({
+      where: q
+        ? {
+            OR: [
+              { firstName: { contains: q, mode: "insensitive" } },
+              { lastName: { contains: q, mode: "insensitive" } },
+              { user: { email: { contains: q, mode: "insensitive" } } },
+            ],
+          }
+        : undefined,
+      include: { user: { select: { email: true } }, class: { select: { name: true } } },
+      orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+    }),
+    db.class.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
+  ]);
 
   return (
-    <div className="p-6 lg:p-10 space-y-6">
-      <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Students</h1>
-          <p className="text-muted-foreground">Manage enrolled students</p>
-        </div>
-        <AddStudentDialog classes={classes} />
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Students"
+        description="Everyone enrolled at the school."
+        actions={<AddStudentDialog classes={classes} />}
+      />
 
-      <form method="get" className="flex gap-2 max-w-md">
-        <div className="relative flex-1">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input name="q" placeholder="Search by name or email…" className="pl-8" defaultValue={q} />
-        </div>
-        <button type="submit" className="hidden sm:inline-flex">Search</button>
+      <form method="get" className="relative max-w-md">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input name="q" type="search" placeholder="Search by name or email…" className="h-11 bg-background pl-10" defaultValue={q} />
       </form>
 
       <Card>
         <CardHeader>
-          <CardTitle>Enrolled students ({students.length})</CardTitle>
+          <CardTitle className="text-base">
+            {q ? `Results for “${q}”` : "Enrolled students"} ({students.length})
+          </CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="p-0 sm:p-6 sm:pt-0">
           {students.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No students found.</p>
+            <EmptyState>No students found.</EmptyState>
           ) : (
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b text-left text-xs uppercase text-muted-foreground">
-                  <th className="py-2 pr-4">Name</th>
-                  <th className="py-2 pr-4">Email</th>
-                  <th className="py-2 pr-4">Class</th>
-                  <th className="py-2 pr-4">Enrolled</th>
-                  <th className="py-2 pr-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
+            <>
+              {/* Phones: stacked rows */}
+              <ul className="divide-y md:hidden">
                 {students.map((s) => (
-                  <tr key={s.id} className="border-b last:border-0">
-                    <td className="py-3 pr-4 font-medium">
-                      {s.firstName} {s.lastName}
-                    </td>
-                    <td className="py-3 pr-4">{s.user.email}</td>
-                    <td className="py-3 pr-4">{s.class?.name ?? "—"}</td>
-                    <td className="py-3 pr-4">
-                      {s.enrollmentDate?.toLocaleDateString() ?? "—"}
-                    </td>
-                    <td className="py-3 pr-4 text-right">
-                      <StudentActions id={s.id} href={`/admin/students/${s.id}`} />
-                    </td>
-                  </tr>
+                  <li key={s.id} className="flex items-center gap-3 px-4 py-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
+                      {initials(s.firstName, s.lastName)}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-medium">
+                        {s.firstName} {s.lastName}
+                      </p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {s.class?.name ?? "No class"} · {s.user.email}
+                      </p>
+                    </div>
+                    <StudentActions id={s.id} href={`/admin/students/${s.id}`} />
+                  </li>
                 ))}
-              </tbody>
-            </table>
+              </ul>
+              {/* Tablets and up: table */}
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b text-left text-xs uppercase tracking-wide text-muted-foreground">
+                      <th className="py-3 pr-4 font-medium">Name</th>
+                      <th className="py-3 pr-4 font-medium">Email</th>
+                      <th className="py-3 pr-4 font-medium">Class</th>
+                      <th className="hidden py-3 pr-4 font-medium lg:table-cell">Enrolled</th>
+                      <th className="py-3 text-right font-medium">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {students.map((s) => (
+                      <tr key={s.id} className="border-b transition last:border-0 hover:bg-muted/40">
+                        <td className="py-3 pr-4 font-medium">
+                          {s.firstName} {s.lastName}
+                        </td>
+                        <td className="max-w-[220px] truncate py-3 pr-4 text-muted-foreground">{s.user.email}</td>
+                        <td className="py-3 pr-4">{s.class?.name ?? "—"}</td>
+                        <td className="hidden py-3 pr-4 text-muted-foreground lg:table-cell">{formatDate(s.enrollmentDate)}</td>
+                        <td className="py-3 text-right">
+                          <StudentActions id={s.id} href={`/admin/students/${s.id}`} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>

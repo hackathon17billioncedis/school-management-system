@@ -1,103 +1,121 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent } from "@/components/ui/card";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { createClass, assignTeacherToClass } from "@/lib/actions";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { assignTeacherToClass, createClass } from "@/lib/actions";
 
+type Row = { id: string; name: string };
 type TeacherRow = { id: string; firstName: string; lastName: string };
 
-export async function CreateClassForm() {
-  const teachers = await (async () => {
-    const { db } = await import("@/lib/db");
-    return db.teacher.findMany({ orderBy: { lastName: "asc" } });
-  })();
-
-  return (
-    <ClassManager teachers={teachers} />
-  );
-}
-
-function ClassManager({ teachers }: { teachers: TeacherRow[] }) {
+export function ClassManager({ classes, teachers }: { classes: Row[]; teachers: TeacherRow[] }) {
   const [name, setName] = useState("");
-  const [gradeLevel, setGradeLevel] = useState("9");
+  const [gradeLevel, setGradeLevel] = useState("10");
   const [assignClass, setAssignClass] = useState("");
   const [assignTeacher, setAssignTeacher] = useState("");
-  const [classes, setClasses] = useState<Array<{ id: string; name: string }>>([]);
+  const [pending, startTransition] = useTransition();
+  const router = useRouter();
 
-  async function create(e: React.FormEvent) {
+  function create(e: React.FormEvent) {
     e.preventDefault();
-    const grade = Number(gradeLevel);
-    try {
-      await createClass({ name, gradeLevel: grade });
+    startTransition(async () => {
+      const res = await createClass({ name: name.trim(), gradeLevel: Number(gradeLevel) });
+      if (!res.ok) return void toast.error(res.error);
+      toast.success(`Class ${name.trim()} created`);
       setName("");
-      toast.success("Class created");
-      setClasses(await (await import("@/lib/db")).db.class.findMany());
-    } catch (err) {
-      toast.error((err as Error)?.message || "Failed");
-    }
+      router.refresh();
+    });
   }
 
-  async function assign(e: React.FormEvent) {
+  function assign(e: React.FormEvent) {
     e.preventDefault();
     if (!assignClass || !assignTeacher) return;
-    try {
-      await assignTeacherToClass(assignClass, assignTeacher);
+    startTransition(async () => {
+      const res = await assignTeacherToClass(assignClass, assignTeacher);
+      if (!res.ok) return void toast.error(res.error);
       toast.success("Teacher assigned");
       setAssignClass("");
       setAssignTeacher("");
-    } catch (err) {
-      toast.error((err as Error)?.message || "Failed");
-    }
+      router.refresh();
+    });
   }
 
   return (
-    <div className="space-y-4">
+    <div className="grid gap-4 lg:grid-cols-2">
       <Card>
-        <CardContent className="pt-4">
-          <form onSubmit={create} className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1"><Label>Class name</Label><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="11B" required /></div>
-              <div className="space-y-1">
+        <CardHeader>
+          <CardTitle className="text-base">New class</CardTitle>
+          <CardDescription>Add a class and its grade level.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={create} className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="className">Class name</Label>
+                <Input id="className" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. 11B" required />
+              </div>
+              <div className="space-y-2">
                 <Label>Grade level</Label>
                 <Select value={gradeLevel} onValueChange={setGradeLevel}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>{[9, 10, 11, 12].map((g) => <SelectItem key={g} value={String(g)}>Grade {g}</SelectItem>)}</SelectContent>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Array.from({ length: 12 }, (_, i) => i + 1).map((g) => (
+                      <SelectItem key={g} value={String(g)}>
+                        Grade {g}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
                 </Select>
               </div>
             </div>
-            <Button type="submit">Create class</Button>
+            <Button type="submit" disabled={pending || !name.trim()} className="w-full sm:w-auto">
+              Create class
+            </Button>
           </form>
         </CardContent>
       </Card>
-      {teachers.length > 0 && (
-        <Card>
-          <CardContent className="pt-4">
-            <form onSubmit={assign} className="space-y-3">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Assign a teacher</CardTitle>
+          <CardDescription>Set a teacher&apos;s homeroom class.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {classes.length === 0 || teachers.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              You need at least one class and one teacher first.
+            </p>
+          ) : (
+            <form onSubmit={assign} className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-2">
                   <Label>Class</Label>
                   <Select value={assignClass} onValueChange={setAssignClass}>
-                    <SelectTrigger><SelectValue placeholder="Select class" /></SelectTrigger>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select class" />
+                    </SelectTrigger>
                     <SelectContent>
-                      {classes.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                      {classes.map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.name}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="space-y-1">
-                  <Label>Assign teacher</Label>
+                <div className="space-y-2">
+                  <Label>Teacher</Label>
                   <Select value={assignTeacher} onValueChange={setAssignTeacher}>
-                    <SelectTrigger><SelectValue placeholder="Select teacher" /></SelectTrigger>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select teacher" />
+                    </SelectTrigger>
                     <SelectContent>
                       {teachers.map((t) => (
                         <SelectItem key={t.id} value={t.id}>
@@ -108,11 +126,13 @@ function ClassManager({ teachers }: { teachers: TeacherRow[] }) {
                   </Select>
                 </div>
               </div>
-              <Button type="submit" disabled={!assignClass || !assignTeacher}>Assign teacher</Button>
+              <Button type="submit" disabled={pending || !assignClass || !assignTeacher} className="w-full sm:w-auto">
+                Assign teacher
+              </Button>
             </form>
-          </CardContent>
-        </Card>
-      )}
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

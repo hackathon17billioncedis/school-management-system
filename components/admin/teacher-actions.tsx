@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Pencil, Trash2 } from "lucide-react";
 import { deleteTeacher } from "@/lib/actions";
+import { unwrap } from "@/lib/unwrap";
 
 export function TeacherActions({ id, href }: { id: string; href: string }) {
   const [isPending, startTransition] = useTransition();
@@ -13,7 +14,7 @@ export function TeacherActions({ id, href }: { id: string; href: string }) {
     if (!window.confirm("Delete this teacher and related records?")) return;
     startTransition(async () => {
       try {
-        await deleteTeacher(id);
+        await unwrap(deleteTeacher)(id);
         toast.success("Teacher deleted");
       } catch (err) {
         toast.error((err as Error)?.message || "Failed to delete");

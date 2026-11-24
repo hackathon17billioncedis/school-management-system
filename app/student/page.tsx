@@ -30,14 +30,14 @@ export const dynamic = "force-dynamic";
 
 export default async function StudentDashboard() {
   const session = await auth();
-  const student = await db.student.findFirst({
-    where: { userId: session?.user?.id },
+  const student = await db.student.findUnique({
+    where: { userId: session!.user.id },
     include: { class: true, user: { select: { email: true } } },
   });
 
   if (!student) {
     return (
-      <div className="p-6">
+      <div>
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-16">
             <User2 className="h-10 w-10 text-muted-foreground mb-4" />
@@ -126,7 +126,7 @@ export default async function StudentDashboard() {
       {/* Hero */}
       <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 border-b border-muted/40 pb-6">
         <div className="flex flex-col gap-2 lg:max-w-xl">
-          <h1 className="text-3xl font-bold tracking-tight text-foreground">
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl text-foreground">
             My profile
           </h1>
           <p className="text-muted-foreground text-sm leading-relaxed">
@@ -143,7 +143,7 @@ export default async function StudentDashboard() {
             </div>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Link href="/student/attendance" className="px-4 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-medium shadow-sm hover:bg-primary/90 transition-colors flex items-center gap-2">
             <CalendarCheck className="h-4 w-4" /> Attendance
           </Link>
@@ -154,7 +154,7 @@ export default async function StudentDashboard() {
       </div>
 
       {/* Stats grid */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {stats.map((stat) => (
           <Card key={stat.label} className="overflow-hidden transition-transform hover:scale-[1.01]">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3 pr-2">
@@ -181,7 +181,7 @@ export default async function StudentDashboard() {
         ))}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
         {/* Personal details */}
         <Card className="overflow-hidden">
           <CardHeader className="flex flex-row items-center justify-between">
@@ -280,7 +280,7 @@ export default async function StudentDashboard() {
                 </Link>
               ))
             ) : (
-              <div className="flex flex-col items-center justify-center p-6 text-center">
+              <div className="flex flex-col items-center justify-center p-4 sm:p-6 text-center">
                 <BookOpen className="h-8 w-8 text-muted-foreground mb-3" />
                 <p className="text-sm text-muted-foreground">No grades recorded yet.</p>
               </div>
@@ -349,3 +349,4 @@ export default async function StudentDashboard() {
     </div>
   );
 }
+

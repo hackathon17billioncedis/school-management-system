@@ -13,6 +13,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { updateTeacher } from "@/lib/actions";
+import { unwrap } from "@/lib/unwrap";
 
 type TeacherRow = {
   id: string;
@@ -38,7 +39,7 @@ export function EditTeacherForm({
     const fd = new FormData(e.currentTarget as HTMLFormElement);
     setIsPending(true);
     try {
-      await updateTeacher(teacher.id, {
+      await unwrap(updateTeacher)(teacher.id, {
         firstName: fd.get("firstName") as string,
         lastName: fd.get("lastName") as string,
         email: fd.get("email") as string,
@@ -55,7 +56,7 @@ export function EditTeacherForm({
 
   return (
     <form onSubmit={onSubmit} className="space-y-3">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
           <Label>First name</Label>
           <Input name="firstName" defaultValue={teacher.firstName} />

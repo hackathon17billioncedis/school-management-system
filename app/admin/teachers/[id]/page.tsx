@@ -9,21 +9,21 @@ import { ArrowLeft } from "lucide-react";
 export default async function TeacherEditPage({
   params,
 }: {
-  params: Promise<{ id: string }>;
+  params: { id: string };
 }) {
-  const { id } = await params;
+  const { id } = params;
   const teacher = await db.teacher.findUnique({
     where: { id },
     include: { user: true, class: true },
   });
-  if (!teacher) return <p className="p-6">Teacher not found</p>;
+  if (!teacher) return <p className="py-10 text-center text-muted-foreground">Teacher not found</p>;
   const classes = await db.class.findMany({ orderBy: { name: "asc" } });
 
   return (
-    <div className="p-6 lg:p-10 space-y-6 max-w-2xl">
-      <Button asChild variant="ghost"><Link href="/admin/teachers"><ArrowLeft className="h-4 w-4" />Back</Link></Button>
+    <div className="mx-auto max-w-2xl space-y-6">
+      <Button asChild variant="ghost"><Link href="/admin/teachers"><ArrowLeft className="mr-1 h-4 w-4" />Back</Link></Button>
       <div>
-        <h1 className="text-3xl font-bold">Edit teacher</h1>
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Edit teacher</h1>
         <p className="text-muted-foreground">
           {teacher.firstName} {teacher.lastName}
         </p>

@@ -9,23 +9,23 @@ import Link from "next/link";
 export default async function StudentEditPage({
   params,
 }: {
-  params: Promise<{ id: string }>;
+  params: { id: string };
 }) {
-  const { id } = await params;
+  const { id } = params;
   const student = await db.student.findUnique({
     where: { id },
     include: { user: true, class: true },
   });
   if (!student) {
-    return <p className="p-6">Student not found</p>;
+    return <p className="py-10 text-center text-muted-foreground">Student not found</p>;
   }
   const classes = await db.class.findMany({ orderBy: { name: "asc" } });
 
   return (
-    <div className="p-6 lg:p-10 space-y-6 max-w-2xl">
-      <Button asChild variant="ghost"><Link href="/admin/students"><ArrowLeft className="h-4 w-4" />Back</Link></Button>
+    <div className="mx-auto max-w-2xl space-y-6">
+      <Button asChild variant="ghost"><Link href="/admin/students"><ArrowLeft className="mr-1 h-4 w-4" />Back</Link></Button>
       <div>
-        <h1 className="text-3xl font-bold">Edit student</h1>
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Edit student</h1>
         <p className="text-muted-foreground">
           {student.firstName} {student.lastName}
         </p>

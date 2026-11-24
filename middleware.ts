@@ -1,39 +1,33 @@
-import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import NextAuth from "next-auth";
+import { NextResponse } from "next/server";
+import { authConfig } from "@/lib/auth.config";
+
+const { auth } = NextAuth(authConfig);
 
 const PUBLIC_PATHS = ["/auth/login", "/auth/register"];
+const HOME: Record<string, string> = { ADMIN: "/admin", TEACHER: "/teacher", STUDENT: "/student" };
 
-export async function middleware(req: NextRequest) {
-  const url = new URL(req.url);
-  const pathname = url.pathname;
-
-  // NextAuth's own endpoints must never be intercepted by role routing.
-  if (pathname.startsWith("/api/auth")) return NextResponse.next();
-  if (pathname.startsWith("/api/me")) return NextResponse.next();
-
-  const segments = pathname.split("/").filter(Boolean);
-  const rolePath = segments[0];
-  const isRolePath = ["admin", "teacher", "student"].includes(rolePath);
+export default auth((req) => {
+  const { pathname, origin } = req.nextUrl;
+  const role = req.auth?.user?.role as string | undefined;
   const isPublic = PUBLIC_PATHS.some((p) => pathname.startsWith(p));
-  const session = await auth();
-  const userRole = session?.user?.role as string | undefined;
 
-  if (!session) {
-    if (isPublic || pathname === "/") return NextResponse.next();
-    return NextResponse.redirect(new URL("/auth/login", url.origin));
+  if (!req.auth) {
+    if (isPublic) return NextResponse.next();
+    return NextResponse.redirect(new URL("/auth/login", origin));
   }
 
-  if (isRolePath) {
-    const allowed = rolePath === userRole?.toLowerCase();
-    if (!allowed) {
-      const fallback = userRole === "ADMIN" ? "/admin" : userRole === "TEACHER" ? "/teacher" : "/student";
-      return NextResponse.redirect(new URL(fallback, url.origin));
-    }
-  }
+  const home = HOME[role ?? ""] ?? "/student";
+  // Signed-in users don't need the login/register screens.
+  if (isPublic) return NextResponse.redirect(new URL(home, origin));
 
+  const section = pathname.split("/").filter(Boolean)[0];
+  if (["admin", "teacher", "student"].includes(section) && section !== role?.toLowerCase()) {
+    return NextResponse.redirect(new URL(home, origin));
+  }
   return NextResponse.next();
-}
+});
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|globals.css|api/auth).*)"],
+  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|.*\.(?:png|jpg|svg|ico|webp)$).*)"],
 };

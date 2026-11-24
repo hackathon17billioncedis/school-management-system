@@ -17,11 +17,11 @@ export const dynamic = "force-dynamic";
 
 export default async function StudentGradesPage() {
   const session = await auth();
-  const student = await db.student.findFirst({
-    where: { userId: session?.user?.id },
+  const student = await db.student.findUnique({
+    where: { userId: session!.user.id },
     select: { id: true },
   });
-  if (!student) return <p className="p-6">Student not found</p>;
+  if (!student) return <p className="p-4 sm:p-6">Student not found</p>;
 
   const grades = await db.grade.findMany({
     where: { studentId: student.id },
@@ -55,7 +55,7 @@ export default async function StudentGradesPage() {
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
         <Card>
           <CardHeader>
             <CardTitle className="text-sm font-medium">Overall average</CardTitle>
@@ -153,3 +153,4 @@ export default async function StudentGradesPage() {
     </div>
   );
 }
+

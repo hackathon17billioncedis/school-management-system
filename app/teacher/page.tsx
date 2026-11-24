@@ -1,6 +1,6 @@
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { formatDate } from "@/lib/utils";
+import { dayUTC, formatDate } from "@/lib/utils";
 import {
   Card,
   CardContent,
@@ -83,18 +83,22 @@ const TEACHER_QUICK_ACTIONS: Array<{
 
 export default async function TeacherDashboard() {
   const session = await auth();
-  const teacher = await db.teacher.findFirst({
-    where: { userId: session?.user?.id },
+  const teacher = await db.teacher.findUnique({
+    where: { userId: session!.user.id },
     include: {
       class: true,
       subjects: { orderBy: [{ name: "asc" }] },
     },
   });
 
-  const [attendanceToday, classesTotal, recentGrades] = await Promise.all([
-    db.attendance.count({ where: { date: new Date() } }),
-    db.class.count(),
+  const subjectIds = teacher?.subjects.map((s) => s.id) ?? [];
+  const [attendanceToday, gradesTotal, recentGrades] = await Promise.all([
+    teacher?.classId
+      ? db.attendance.count({ where: { date: dayUTC(), student: { classId: teacher.classId } } })
+      : Promise.resolve(0),
+    db.grade.count({ where: { subjectId: { in: subjectIds } } }),
     db.grade.findMany({
+      where: { subjectId: { in: subjectIds } },
       orderBy: { id: "desc" },
       take: 8,
       include: { subject: { select: { name: true } } },
@@ -128,8 +132,8 @@ export default async function TeacherDashboard() {
     },
     {
       title: "Grades entered",
-      value: recentGrades.length,
-      delta: recentGrades.length > 0 ? "10 recent" : "",
+      value: gradesTotal,
+      delta: gradesTotal > 0 ? "Across your subjects" : "None yet",
       icon: GraduationCap,
       color: STAT_ICON_COLORS.grades,
     },
@@ -140,7 +144,7 @@ export default async function TeacherDashboard() {
       {/* Hero header */}
       <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 border-b border-muted/40 pb-6">
         <div className="flex flex-col gap-2 lg:max-w-xl">
-          <h1 className="text-3xl font-bold tracking-tight text-foreground">
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl text-foreground">
             Teacher workspace
           </h1>
           <p className="text-muted-foreground text-sm leading-relaxed">
@@ -157,7 +161,7 @@ export default async function TeacherDashboard() {
             </div>
           )}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Link href="/teacher/attendance" className="px-4 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-medium shadow-sm hover:bg-primary/90 transition-colors flex items-center gap-2">
             <ClipboardList className="h-4 w-4" /> Mark attendance
           </Link>
@@ -168,7 +172,7 @@ export default async function TeacherDashboard() {
       </div>
 
       {/* Stat cards */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {stats.map((stat) => (
           <Card key={stat.title} className="overflow-hidden">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3 pr-2">
@@ -180,7 +184,7 @@ export default async function TeacherDashboard() {
               </div>
             </CardHeader>
             <CardContent className="pt-0">
-              <div className="text-3xl font-bold tracking-tight text-foreground mb-1">
+              <div className="text-2xl font-bold tracking-tight text-foreground mb-1 sm:text-3xl">
                 {stat.value}
               </div>
               {stat.delta && (

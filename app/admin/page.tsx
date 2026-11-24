@@ -1,6 +1,6 @@
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { formatDate } from "@/lib/utils";
+import { dayUTC, formatDate } from "@/lib/utils";
 import {
   Card,
   CardContent,
@@ -75,8 +75,8 @@ export default async function AdminDashboard() {
       db.student.count(),
       db.teacher.count(),
       db.class.count(),
-      db.attendance.count({ where: { date: new Date() } }),
-      db.attendance.count({ where: { date: new Date(), status: "PRESENT" } }),
+      db.attendance.count({ where: { date: dayUTC() } }),
+      db.attendance.count({ where: { date: dayUTC(), status: "PRESENT" } }),
       db.student.count({ where: { enrollmentDate: { lt: yesterday } } }),
       db.teacher.count({ where: { user: { createdAt: { lt: yesterday } } } }),
     ]);
@@ -85,6 +85,11 @@ export default async function AdminDashboard() {
     orderBy: { enrollmentDate: "desc" },
     include: { class: true, user: { select: { email: true } } },
   });
+  const [gradeCount, gradeTerms] = await Promise.all([
+    db.grade.count(),
+    db.grade.findMany({ distinct: ["term"], select: { term: true } }),
+  ]);
+  const newest = recentStudents[0];
   const attendanceRate = attendance ? Math.round((present / attendance) * 100) : 0;
   const deltaSign = (a: number, b: number) => (a >= b ? `+${a - b}` : `-${b - a}`);
 
@@ -106,7 +111,7 @@ export default async function AdminDashboard() {
       {/* Hero header */}
       <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 border-b border-muted/40 pb-6">
         <div className="flex flex-col gap-2 lg:max-w-xl">
-          <h1 className="text-3xl font-bold tracking-tight text-foreground">
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl text-foreground">
             School overview
           </h1>
           <p className="text-muted-foreground text-sm leading-relaxed">
@@ -114,7 +119,7 @@ export default async function AdminDashboard() {
             Here&rsquo;s what&rsquo;s happening across your school today.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Link href="/admin/students" className="px-4 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-medium shadow-sm hover:bg-primary/90 transition-colors flex items-center gap-2">
             <UserPlus className="h-4 w-4" /> New student
           </Link>
@@ -125,7 +130,7 @@ export default async function AdminDashboard() {
       </div>
 
       {/* Stat cards */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {STATS_META.map((stat) => (
           <Card key={stat.title} className="overflow-hidden relative">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3 pr-2">
@@ -137,7 +142,7 @@ export default async function AdminDashboard() {
               </div>
             </CardHeader>
             <CardContent className="pt-0">
-              <div className="text-3xl font-bold tracking-tight text-foreground mb-1">
+              <div className="text-2xl font-bold tracking-tight text-foreground mb-1 sm:text-3xl">
                 {values[stat.title]}
               </div>
               {deltas[stat.title] && (
@@ -280,7 +285,7 @@ export default async function AdminDashboard() {
         </Card>
 
         {/* Activity feed */}
-        <Card className="col-span-2 md:col-span-1 overflow-hidden">
+        <Card className="overflow-hidden md:col-span-2 lg:col-span-1">
           <CardHeader className="flex flex-row items-center justify-between">
             <div className="flex flex-col gap-0.5">
               <CardTitle className="text-sm font-semibold">Activity</CardTitle>
@@ -296,7 +301,7 @@ export default async function AdminDashboard() {
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-foreground">Attendance recorded</p>
                   <p className="text-xs text-muted-foreground">
-                    36 records marked for {formatDate(new Date())}
+                    {attendance} record{attendance === 1 ? "" : "s"} marked for {formatDate(new Date())}
                   </p>
                 </div>
               </div>
@@ -307,7 +312,7 @@ export default async function AdminDashboard() {
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-foreground">New student enrolled</p>
                   <p className="text-xs text-muted-foreground">
-                    Ada Lovelace joined class 11B
+                    {newest ? `${newest.firstName} ${newest.lastName} joined ${newest.class?.name ?? "the school"}` : "No students yet"}
                   </p>
                 </div>
               </div>
@@ -318,19 +323,15 @@ export default async function AdminDashboard() {
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-foreground">Grades entered</p>
                   <p className="text-xs text-muted-foreground">
-                    18 records across 2 terms
+                    {gradeCount} record{gradeCount === 1 ? "" : "s"} across {gradeTerms.length} term{gradeTerms.length === 1 ? "" : "s"}
                   </p>
                 </div>
               </div>
             </div>
           </CardContent>
-          <CardFooter className="border-t border-muted/40 flex justify-end">
-            <Link href="/" className="text-xs font-medium text-muted-foreground hover:text-primary transition-colors">
-              View all activity
-            </Link>
-          </CardFooter>
         </Card>
       </div>
     </div>
   );
 }
+

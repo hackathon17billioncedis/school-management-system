@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { createStudent } from "@/lib/actions";
+import { unwrap } from "@/lib/unwrap";
 
 type ClassRow = { id: string; name: string };
 
@@ -34,7 +35,7 @@ export function AddStudentDialog({ classes }: { classes: ClassRow[] }) {
     const fd = new FormData(e.currentTarget as HTMLFormElement);
     setLoading(true);
     try {
-      await createStudent({
+      await unwrap(createStudent)({
         firstName: fd.get("firstName") as string,
         lastName: fd.get("lastName") as string,
         email: fd.get("email") as string,
@@ -64,7 +65,7 @@ export function AddStudentDialog({ classes }: { classes: ClassRow[] }) {
           <DialogDescription>Creates the user and student records in one step</DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} className="space-y-3">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <Label>First name</Label>
               <Input name="firstName" required placeholder="Ada" />
@@ -86,7 +87,7 @@ export function AddStudentDialog({ classes }: { classes: ClassRow[] }) {
             <Label>Date of birth</Label>
             <Input name="dateOfBirth" type="date" required />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <Label>Class</Label>
               <Select name="classId">

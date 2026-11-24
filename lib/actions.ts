@@ -1,3 +1,5 @@
+"use server";
+
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -12,7 +14,48 @@ import {
 
 export type Role = "ADMIN" | "TEACHER" | "STUDENT";
 
-export async function registerUser(data: {
+async function requireRole(...roles: Role[]) {
+  const session = await auth();
+  const role = session?.user?.role as Role | undefined;
+  if (!session || !role || !roles.includes(role)) throw new Error("You are not allowed to do that");
+  return session;
+}
+
+const MESSAGES: Record<string, string> = {
+  INVALID_EMAIL: "Enter a valid email address",
+  WEAK_PASSWORD: "Password must be at least 8 characters",
+  EMAIL_EXISTS: "An account with that email already exists",
+  NAME_REQUIRED: "First and last name are required",
+  FIRST_NAME_REQUIRED: "First name is required",
+  LAST_NAME_REQUIRED: "Last name is required",
+  DOB_REQUIRED: "Date of birth is required",
+  DEPT_REQUIRED: "Department is required",
+  CLASS_NOT_FOUND: "That class no longer exists",
+  CLASS_EXISTS: "A class with that name already exists",
+  BAD_GRADE: "Grade level must be between 1 and 12",
+  SUBJECT_EXISTS: "That class already has a subject with this name",
+  CLASS_REQUIRED: "Pick a class",
+  BAD_SCORE: "Scores must be whole numbers from 0 to 100",
+  TERM_REQUIRED: "Enter a term",
+  BAD_ROLE: "Choose student or teacher",
+  BAD_DATE: "Enter a valid date",
+  NOT_FOUND: "Record not found",
+};
+
+// Server actions lose custom error messages in production, so return them instead.
+export type ActionResult = { ok: true } | { ok: false; error: string };
+async function run(fn: () => Promise<unknown>): Promise<ActionResult> {
+  try {
+    await fn();
+    return { ok: true };
+  } catch (err) {
+    const code = (err as Error)?.message ?? "";
+    console.error("[action]", err);
+    return { ok: false, error: MESSAGES[code] ?? (code.startsWith("You ") ? code : "Something went wrong. Please try again.") };
+  }
+}
+
+async function _registerUser(data: {
   email: string;
   password: string;
   role: Role;
@@ -27,12 +70,12 @@ export async function registerUser(data: {
   const password = validatePassword(data.password);
   if (!password) throw new Error("WEAK_PASSWORD");
   const role = data.role;
-  if (!["ADMIN", "TEACHER", "STUDENT"].includes(role)) throw new Error("BAD_ROLE");
+  if (!["TEACHER", "STUDENT"].includes(role)) throw new Error("BAD_ROLE");
 
   const existing = await db.user.findUnique({ where: { email } });
   if (existing) throw new Error("EMAIL_EXISTS");
 
-  const passwordHash = await hash(data.password, 12);
+  const passwordHash = await hash(password, 12);
 
   await db.$transaction(async (tx) => {
     const user = await tx.user.create({ data: { email, passwordHash, role } });
@@ -77,7 +120,7 @@ export async function registerUser(data: {
   revalidatePath("/auth/login");
 }
 
-export async function createStudent(data: {
+async function _createStudent(data: {
   firstName: string;
   lastName: string;
   email: string;
@@ -100,7 +143,7 @@ export async function createStudent(data: {
   const existing = await db.user.findUnique({ where: { email } });
   if (existing) throw new Error("EMAIL_EXISTS");
 
-  const passwordHash = await hash(data.password, 12);
+  const passwordHash = await hash(password, 12);
 
   await db.$transaction(async (tx) => {
     const user = await tx.user.create({ data: { email, passwordHash, role: "STUDENT" } });
@@ -119,7 +162,7 @@ export async function createStudent(data: {
   revalidatePath("/admin/students");
 }
 
-export async function updateStudent(
+async function _updateStudent(
   id: string,
   data: {
     firstName?: string;
@@ -162,23 +205,23 @@ export async function updateStudent(
       ...(data.dateOfBirth ? { dateOfBirth: new Date(data.dateOfBirth) } : {}),
       ...(data.enrollmentDate ? { enrollmentDate: new Date(data.enrollmentDate) } : {}),
     };
-    if (data.classId !== undefined) update.classId = data.classId;
+    if (data.classId !== undefined) update.class = data.classId ? { connect: { id: data.classId } } : { disconnect: true };
     await tx.student.update({ where: { id }, data: update as never });
   });
 
   revalidatePath("/admin/students");
 }
 
-export async function deleteStudent(id: string) {
+async function _deleteStudent(id: string) {
   const session = await auth();
-  if (session?.user?.role !== "ADMIN") throw new Error("FORBIDDEN");
+  if (session?.user?.role !== "ADMIN") throw new Error("You are not allowed to do that");
   const student = await db.student.findUnique({ where: { id } });
   if (!student) throw new Error("NOT_FOUND");
   await db.user.delete({ where: { id: student.userId } });
   revalidatePath("/admin/students");
 }
 
-export async function createTeacher(data: {
+async function _createTeacher(data: {
   firstName: string;
   lastName: string;
   email: string;
@@ -205,7 +248,7 @@ export async function createTeacher(data: {
   const existing = await db.user.findUnique({ where: { email } });
   if (existing) throw new Error("EMAIL_EXISTS");
 
-  const passwordHash = await hash(data.password, 12);
+  const passwordHash = await hash(password, 12);
 
   await db.$transaction(async (tx) => {
     const user = await tx.user.create({ data: { email, passwordHash, role: "TEACHER" } });
@@ -217,7 +260,7 @@ export async function createTeacher(data: {
   revalidatePath("/admin/teachers");
 }
 
-export async function updateTeacher(
+async function _updateTeacher(
   id: string,
   data: {
     firstName?: string;
@@ -250,23 +293,23 @@ export async function updateTeacher(
       ...(data.email !== undefined ? { user: { update: { email: validateEmail(data.email) } } } : {}),
       ...(data.department !== undefined ? { department: validateNonEmpty(data.department, "Department") } : {}),
     };
-    if (data.classId !== undefined) update.classId = data.classId;
+    if (data.classId !== undefined) update.class = data.classId ? { connect: { id: data.classId } } : { disconnect: true };
     await tx.teacher.update({ where: { id }, data: update as never });
   });
 
   revalidatePath("/admin/teachers");
 }
 
-export async function deleteTeacher(id: string) {
+async function _deleteTeacher(id: string) {
   const session = await auth();
-  if (session?.user?.role !== "ADMIN") throw new Error("FORBIDDEN");
+  if (session?.user?.role !== "ADMIN") throw new Error("You are not allowed to do that");
   const teacher = await db.teacher.findUnique({ where: { id } });
   if (!teacher) throw new Error("NOT_FOUND");
   await db.user.delete({ where: { id: teacher.userId } });
   revalidatePath("/admin/teachers");
 }
 
-export async function createClass(data: { name: string; gradeLevel: number }) {
+async function _createClass(data: { name: string; gradeLevel: number }) {
   const name = validateNonEmpty(data.name, "Class name");
   if (!name) throw new Error("NAME_REQUIRED");
   const gradeLevel = data.gradeLevel;
@@ -279,7 +322,7 @@ export async function createClass(data: { name: string; gradeLevel: number }) {
   revalidatePath("/admin/classes");
 }
 
-export async function assignTeacherToClass(classId: string, teacherId: string) {
+async function _assignTeacherToClass(classId: string, teacherId: string) {
   const cls = await db.class.findUnique({ where: { id: classId } });
   if (!cls) throw new Error("CLASS_NOT_FOUND");
   const teacher = await db.teacher.findUnique({ where: { id: teacherId } });
@@ -290,7 +333,7 @@ export async function assignTeacherToClass(classId: string, teacherId: string) {
   revalidatePath("/admin/classes");
 }
 
-export async function createSubject(data: {
+async function _createSubject(data: {
   name: string;
   classId: string;
   teacherId?: string;
@@ -315,17 +358,19 @@ export async function createSubject(data: {
 
 // ---------------- Teacher actions ----------------
 
-export async function saveAttendance(
+async function _saveAttendance(
   classId: string,
   date: string,
   attendance: Array<{ studentId: string; status: "PRESENT" | "ABSENT" | "LATE" | "EXCUSED" }>
 ) {
   const session = await auth();
-  if (!session || session.user?.role !== "TEACHER") throw new Error("FORBIDDEN");
+  if (!session || session.user?.role !== "TEACHER") throw new Error("You are not allowed to do that");
   const cls = await db.class.findUnique({ where: { id: classId } });
   if (!cls) throw new Error("CLASS_NOT_FOUND");
+  const me = await db.teacher.findUnique({ where: { userId: session.user.id } });
+  if (me?.classId !== classId) throw new Error("You can only take attendance for your own class");
 
-  const parsedDate = new Date(date);
+  const parsedDate = new Date(`${date.slice(0, 10)}T00:00:00.000Z`);
   if (Number.isNaN(parsedDate.getTime())) throw new Error("BAD_DATE");
 
   await db.$transaction(async (tx) => {
@@ -352,32 +397,24 @@ export async function saveAttendance(
   revalidatePath("/teacher/attendance");
 }
 
-export async function listClassStudents(classId: string) {
-  const session = await auth();
-  if (!session || session.user?.role !== "TEACHER") throw new Error("FORBIDDEN");
-  const students = await db.student.findMany({
-    where: { classId },
-    orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
-  });
-  return students.map((s) => ({ id: s.id, firstName: s.firstName, lastName: s.lastName }));
-}
 
-export async function saveGrade(
+async function _saveGrade(
   subjectId: string,
   studentId: string,
   score: number,
   term: string
 ) {
   const session = await auth();
-  if (!session || session.user?.role !== "TEACHER") throw new Error("FORBIDDEN");
+  if (!session || session.user?.role !== "TEACHER") throw new Error("You are not allowed to do that");
   const subject = await db.subject.findUnique({ where: { id: subjectId }, include: { class: true } });
   if (!subject) throw new Error("SUBJECT_NOT_FOUND");
   const student = await db.student.findUnique({ where: { id: studentId } });
   if (!student) throw new Error("STUDENT_NOT_FOUND");
 
   const parsedScore = Math.floor(Number(score));
-  if (!Number.isInteger(parsedScore) || parsedScore < 0) throw new Error("BAD_SCORE");
-  if (!term.trim()) throw new Error("TERM_REQUIRED");
+  if (!Number.isInteger(parsedScore) || parsedScore < 0 || parsedScore > 100) throw new Error("BAD_SCORE");
+  term = term.trim();
+  if (!term) throw new Error("TERM_REQUIRED");
   if (student.classId !== subject.classId) throw new Error("CLASS_MISMATCH");
 
   await db.$transaction(async (tx) => {
@@ -389,4 +426,56 @@ export async function saveGrade(
   });
 
   revalidatePath("/teacher/grades");
+}
+
+// ---------------- Public server actions ----------------
+// Each one checks the caller's role and returns { ok, error } for the UI.
+
+type Args<F> = F extends (...a: infer A) => unknown ? A : never;
+
+export async function registerUser(...a: Args<typeof _registerUser>) {
+  return run(() => _registerUser(...a));
+}
+export async function createStudent(...a: Args<typeof _createStudent>) {
+  return run(async () => { await requireRole("ADMIN"); await _createStudent(...a); });
+}
+export async function updateStudent(...a: Args<typeof _updateStudent>) {
+  return run(async () => { await requireRole("ADMIN"); await _updateStudent(...a); revalidatePath(`/admin/students/${a[0]}`); });
+}
+export async function deleteStudent(...a: Args<typeof _deleteStudent>) {
+  return run(() => _deleteStudent(...a));
+}
+export async function createTeacher(...a: Args<typeof _createTeacher>) {
+  return run(async () => { await requireRole("ADMIN"); await _createTeacher(...a); });
+}
+export async function updateTeacher(...a: Args<typeof _updateTeacher>) {
+  return run(async () => { await requireRole("ADMIN"); await _updateTeacher(...a); revalidatePath(`/admin/teachers/${a[0]}`); });
+}
+export async function deleteTeacher(...a: Args<typeof _deleteTeacher>) {
+  return run(() => _deleteTeacher(...a));
+}
+export async function createClass(...a: Args<typeof _createClass>) {
+  return run(async () => { await requireRole("ADMIN"); await _createClass(...a); revalidatePath("/admin"); });
+}
+export async function assignTeacherToClass(...a: Args<typeof _assignTeacherToClass>) {
+  return run(async () => { await requireRole("ADMIN"); await _assignTeacherToClass(...a); revalidatePath("/admin/teachers"); });
+}
+export async function createSubject(...a: Args<typeof _createSubject>) {
+  return run(async () => { await requireRole("ADMIN"); await _createSubject(...a); revalidatePath("/admin/classes"); });
+}
+export async function saveAttendance(...a: Args<typeof _saveAttendance>) {
+  return run(async () => { await _saveAttendance(...a); revalidatePath("/teacher"); revalidatePath("/student", "layout"); revalidatePath("/admin"); });
+}
+export async function saveGrades(subjectId: string, term: string, scores: Array<{ studentId: string; score: number }>) {
+  return run(async () => {
+    const session = await requireRole("TEACHER");
+    const subject = await db.subject.findUnique({ where: { id: subjectId }, include: { teacher: true } });
+    if (!subject) throw new Error("NOT_FOUND");
+    const teacher = await db.teacher.findUnique({ where: { userId: session.user.id } });
+    const teachesIt = subject.teacherId === teacher?.id || (!subject.teacherId && subject.classId === teacher?.classId);
+    if (!teachesIt) throw new Error("You can only grade your own subjects");
+    for (const s of scores) await _saveGrade(subjectId, s.studentId, s.score, term);
+    revalidatePath("/teacher");
+    revalidatePath("/student", "layout");
+  });
 }
