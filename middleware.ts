@@ -9,6 +9,7 @@ export async function middleware(req: NextRequest) {
 
   // NextAuth's own endpoints must never be intercepted by role routing.
   if (pathname.startsWith("/api/auth")) return NextResponse.next();
+  if (pathname.startsWith("/api/me")) return NextResponse.next();
 
   const segments = pathname.split("/").filter(Boolean);
   const rolePath = segments[0];
