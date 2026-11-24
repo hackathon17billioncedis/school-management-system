@@ -17,11 +17,6 @@ import { signIn } from "next-auth/react";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 
-export const metadata = {
-  title: "Login",
-  description: "Sign in to the School Management System",
-};
-
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
