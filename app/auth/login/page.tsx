@@ -1,6 +1,5 @@
-import { auth } from "@/lib/auth";
-import { db } from "@/lib/db";
-import { formatDate } from "@/lib/utils";
+"use client";
+
 import {
   Card,
   CardContent,
@@ -11,24 +10,19 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { signIn } from "next-auth/react";
 import { toast } from "sonner";
-import {
-  Users,
-  Lock,
-  Mail,
-  Shield,
-  RefreshCcw,
-  Loader2,
-} from "lucide-react";
+import { Loader2 } from "lucide-react";
 
 export const metadata = {
   title: "Login",
   description: "Sign in to the School Management System",
 };
 
-export default async function LoginPage() {
+export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -117,13 +111,9 @@ export default async function LoginPage() {
               <p className="text-sm text-muted-foreground">
                 Don&apos;t have an account?
               </p>
-              <Button
-                asChild
-                href="/auth/register"
-                className="text-primary underline-offset-2 hover:underline text-sm font-medium"
-              >
+              <Link href="/auth/register" className="text-primary underline-offset-2 hover:underline text-sm font-medium">
                 Register
-              </Button>
+              </Link>
             </div>
           </CardContent>
         </Card>
