@@ -26,7 +26,7 @@ export async function middleware(req: NextRequest) {
   }
 
   if (isRolePath) {
-    const allowed = rolePath === userRole;
+    const allowed = rolePath === userRole?.toLowerCase();
     if (!allowed) {
       const fallback = userRole === "ADMIN" ? "/admin" : userRole === "TEACHER" ? "/teacher" : "/student";
       return NextResponse.redirect(new URL(fallback, url.origin));
