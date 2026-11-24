@@ -6,6 +6,9 @@ const PUBLIC_PATHS = ["/auth/login", "/auth/register"];
 export async function middleware(req: NextRequest) {
   const url = new URL(req.url);
   const pathname = url.pathname;
+
+  // NextAuth's own endpoints must never be intercepted by role routing.
+  if (pathname.startsWith("/api/auth")) return NextResponse.next();
   const segments = pathname.split("/").filter(Boolean);
   const rolePath = segments[0];
   const isRolePath = ["admin", "teacher", "student"].includes(rolePath);
@@ -30,5 +33,5 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|globals.css).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|globals.css|api/auth).*)"],
 };
